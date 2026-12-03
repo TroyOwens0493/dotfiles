@@ -15,6 +15,12 @@ Complete the PR checklist except for Slack messages, which the user will send. E
 - Inspect the PR diff and base branch so you can assess whether test failures relate to the changes. Use `gh` when available. If T3 Code exposes PR linking tools, register the PR when starting and verify that it is linked before finishing.
 - Create your own dev server pointed at the worktree with a freshly seeded db before running the tests.
 
+## Run React Doctor
+
+- Before the required tests, run React Doctor on the repo so the tests cover any fixes. In nomp, run it from `frontend/`: `npx -y react-doctor@latest --yes --no-score --verbose`. Use `--scope lines --base origin/<base>` to see which findings touch lines this PR changed. Ignore its prompt to install React Doctor in the project, and do not run `react-doctor install`.
+- Fix only findings in code this PR changed that you judge important, such as bugs, security issues, or real performance problems. Keep each fix small and do not change behavior the PR does not intend. Skip findings in unrelated code, and skip minor findings.
+- If you fix anything, rerun React Doctor and the affected checks to confirm the fix. In the report, list what you fixed and which PR-related findings you left, with a short reason.
+
 ## Run the checks
 
 - Work through all applicable checklist items except Slack. Run the required local tests even if CI has passed. Inspect CI results when available as additional evidence.
