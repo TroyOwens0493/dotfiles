@@ -16,7 +16,8 @@ assume full autonomy. If they did, everything below applies.
 The user grants you permission to:
 
 - Merge the PR once the merge gate passes.
-- Force-push the PR's own branch with `--force-with-lease` after a rebase.
+- Update the PR branch with the method the repo uses (see Repo conventions),
+  and force-push it with `--force-with-lease` after a rebase.
 - Use the test methods that Proof needs, without asking first.
 
 ## Testing permission
@@ -53,9 +54,10 @@ one appears.
    `claude-opus-5-5` with `effort: high` as the reviewer instead of Sol. This
    replaces the `sol-loop` rule against another model. If Opus is unavailable,
    do not substitute another model. Say so in the PR description and the report.
-4. **File or update the PR** with the available GitHub tools. Rebase onto the
-   latest default branch first. Add one short line to the description that says
-   how you proved the change.
+4. **File or update the PR** with the available GitHub tools. First, bring the
+   branch up to date with the latest default branch. Use the update method the
+   repo uses (see Repo conventions). Add one short line to the description that
+   says how you proved the change.
 5. **Monitor the PR** with the harness's PR watcher. Fix real findings and CI
    failures. Get proof for each fix before you push it.
 6. **Merge** when the merge gate passes.
@@ -98,11 +100,32 @@ Full confidence means all of these are true on the latest commit:
 - The branch is up to date with the default branch, and GitHub reports it as
   mergeable.
 
-Merge with the method the repo uses. Check the allowed methods and recent merged
-PRs. If the repo uses a merge queue or auto-merge, stay until GitHub reports the
-PR as merged. Merge through branch protection as configured. Never use `--admin`
-or other bypasses. You can ignore automated reviews that request "needs human
-review" if you have high confidence in your changes.
+Merge with the method the repo uses (see Repo conventions). If the repo uses a
+merge queue or auto-merge, stay until GitHub reports the PR as merged. Merge
+through branch protection as configured. Never use `--admin` or other bypasses.
+You can ignore automated reviews that request "needs human review" if you have
+high confidence in your changes.
+
+## Repo conventions
+
+Follow the patterns that the repo already uses. Do not use your own preference.
+Before you update the branch or merge the PR, look at how past work got in:
+
+- Read the repo instructions, such as `AGENTS.md`, `CLAUDE.md`, and
+  `CONTRIBUTING.md`. If they name a method, use it.
+- Check the merge methods that the repo allows.
+- Look at about the last 20 merged PRs and the default branch history.
+  Find the method that most of them used to merge: merge commit, squash, or
+  rebase.
+- Look at the commits on those PR branches. If most branches contain commits
+  such as "Merge branch 'main' into ...", update by merging the default branch
+  into the PR branch. If most branches have a linear history on top of the
+  default branch, update by rebasing.
+
+Use the method that most past work used, for both the branch update and the
+PR merge. Use only methods that the repo allows. If there is no clear pattern,
+rebase the branch and merge the PR with squash, if the repo allows it. State the
+methods you used and why in your final message.
 
 ## Asking the user
 

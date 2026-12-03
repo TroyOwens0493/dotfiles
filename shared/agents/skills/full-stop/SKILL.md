@@ -18,9 +18,11 @@ permission does not apply. The overrides below take precedence.
 
 ## No merging
 
-You may commit, push, rebase, fix conflicts, and use `--force-with-lease` on
-this task's branch. Never merge, enable auto-merge, enter a merge queue, push
-to the default branch, bypass branch protection, or delegate those actions.
+You may commit, push, fix conflicts, and use `--force-with-lease` on this
+task's branch. To update the branch, rebase it or merge the default branch into
+it, with the method the repo uses. Follow full-send's Repo conventions. Never
+merge the PR, enable auto-merge, enter a merge queue, push to the default
+branch, bypass branch protection, or delegate those actions.
 
 Disable existing auto-merge and remove the PR from any merge queue before
 work begins; check again before each push. Report these changes. If you
@@ -44,4 +46,6 @@ without the user. If someone else merged it, report that instead.
 
 In T3 Code, call `unwatch_pull_request` before the handoff or a question.
 Report the PR link, final head, verdict, proof, reviewer outcome, and remaining
-risks. State whether the PR is still open and unmerged.
+risks. Say how you updated the branch, and which merge method the repo uses, so
+the user can merge the PR the same way. State whether the PR is still open and
+unmerged.
