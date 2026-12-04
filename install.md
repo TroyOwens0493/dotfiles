@@ -555,20 +555,19 @@ to set a local Hyprland shortcut.
 On macOS, tell the user to open a new terminal and grant AeroSpace Accessibility
 permission if needed. Git identity, SSH access, and app sign-ins require local
 setup. For remote sessions, configure the `omarchy` SSH host in `~/.ssh/config`
-and authorize its key on the Linux machine. Install the port forwarding tool:
+and authorize its key on the Linux machine.
 
-```sh
-uv tool install ssh-auto-forward==0.0.4
-```
+The Mac shell's `omarchy` command opens the remote `nomp` tmux session over SSH.
+It does not forward ports or sync projects.
 
-Review `macos/omarchy-sync/settings.json` for the project paths to sync. The Mac
-shell's `omarchy` command opens a remote tmux session, forwards its ports, and
-syncs committed project changes to the Mac after a normal detach. This includes
-T3 Code worktrees under `~/.t3/worktrees`, using the same paths on the Mac.
-New Nomp worktrees use Firebase staging. Uncommitted changes are not copied;
+Review `macos/omarchy-sync/settings.json` for the project paths to sync. Run
+`omarchy-sync` to copy committed project changes from Omarchy to the Mac. This
+includes T3 Code worktrees under `~/.t3/worktrees`, using the same paths on the
+Mac. New Nomp worktrees use Firebase staging. Uncommitted changes are not copied;
 dirty local checkouts, conflicting local commits, and remote detached HEADs are
-skipped. Both machines need Git and Python 3; Omarchy also needs tmux and `ss` or
-`netstat`. Each configured root must exist on Omarchy.
+skipped. Add `--dry-run` to inspect without changing checkouts. Both machines need
+Git and Python 3; Omarchy also needs tmux. Each configured root must exist on
+Omarchy.
 
 On Omarchy, tell the user to open a new terminal and restart apps as needed.
 When the user is ready to reload the desktop, use `hyprctl reload`, then

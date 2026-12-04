@@ -1,6 +1,5 @@
 {
   "host": "omarchy",
-  "session": "nomp",
   "roots": ["ProgrammingDocs", "dataThink", ".t3/worktrees"],
   "worktree_setup": {
     "dataThink/nomp": {
