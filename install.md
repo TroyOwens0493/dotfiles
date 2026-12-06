@@ -321,6 +321,25 @@ Set the Alt/Super swap in `~/.config/hypr/input.lua` for the target hardware:
 - Keep exactly one of these two lines active. Preserve the Caps Lock / Control
   swap and all other keyboard options.
 
+Set the system status widget in `~/.config/omarchy/shell.json` for the same
+hardware. The tracked file is for desktop hardware: the `lucas.system-pulse`
+entry in `bar.layout.right` shows CPU, memory, GPU, and temperature.
+
+- On a Mac running Omarchy, remove the `lucas.system-pulse` entry from the bar.
+  The plugin always keeps one metric on, so removing the entry is the only way
+  to turn it off. Keep the plugin installed and keep all other bar entries.
+  Run this command:
+
+  ```sh
+  f="$HOME/.config/omarchy/shell.json"
+  jq '.bar.layout.right |= map(select(.id != "lucas.system-pulse"))' "$f" > "$f.tmp" &&
+    cat "$f.tmp" > "$f" && rm "$f.tmp"
+  ```
+
+  The command writes through the link, so the Mac checkout keeps a local
+  change to `shell.json`, as it does for `input.lua`. Do not commit it.
+- On other hardware, keep the tracked entry.
+
 This step applies to Omarchy only. A macOS install does not use the Hyprland
 config. After the change, run `hyprctl reload` and `hyprctl configerrors` in the
 running Hyprland session. Fix any reported config errors.

@@ -37,10 +37,11 @@
         {
           "id": "lucas.system-pulse",
           "intervalSeconds": 5,
-          "cpuTemperature": false,
           "metrics": [
             "cpu",
-            "memory"
+            "memory",
+            "gpu",
+            "heat"
           ]
         },
         {
@@ -63,7 +64,29 @@
       ],
       "centerEnd": [
         {
-          "id": "omarchy.elsewhen"
+          "id": "omarchy.elsewhen",
+          "cities": [
+            {
+              "name": "Boise",
+              "zone": "America/Boise"
+            },
+            {
+              "name": "Sao Paulo",
+              "zone": "America/Sao_Paulo"
+            },
+            {
+              "name": "London",
+              "zone": "Europe/London"
+            },
+            {
+              "name": "Dubai",
+              "zone": "Asia/Dubai"
+            },
+            {
+              "name": "Tokyo",
+              "zone": "Asia/Tokyo"
+            }
+          ]
         },
         {
           "id": "omarchy.keyboard-layout"
