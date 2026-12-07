@@ -242,7 +242,7 @@ end)
 hl.on("window.active", function(window)
   provider.activate(window)
   if window and provider.is_accordion(window) then
-    hl.dispatch(hl.dsp.window.bring_to_top({ window = "address:" .. window.address }))
+    hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = "address:" .. window.address }))
   end
 end)
 
