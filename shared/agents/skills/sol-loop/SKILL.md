@@ -46,7 +46,11 @@ missing or pre-failing checks in the brief.
 ## 2. Start Sol
 
 In T3, call `orchestrator_capabilities`. Pick the latest Sol unless the user
-named a version. Do not hardcode an ID. Record provider, model, and effort
+named a version. Do not hardcode an ID. Run Sol at `high` reasoning effort
+every round unless the user names another level: set the provider's effort
+option from `orchestrator_capabilities` in `target.options` (Codex:
+`reasoningEffort: "high"`). If `high` is not offered, use the closest level
+above the default and say so in the report. Record provider, model, and effort
 only if exposed. Use `delegate_task` every round (`role: "review"`,
 `mode: "async"`). Save `taskId`. New `clientRequestId` per round.
 `childThreadId` is storage, not the next target. Do not use
