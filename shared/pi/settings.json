@@ -5,5 +5,13 @@
   "theme": "github-dark-default",
   "defaultProvider": "openai-codex",
   "defaultModel": "gpt-6.1-sol",
-  "defaultThinkingLevel": "high"
+  "defaultThinkingLevel": "high",
+  "compaction": {
+    "modelOverrides": {
+      "local/granite-4.2-8b": {
+        "reserveTokens": 8192,
+        "keepRecentTokens": 2000
+      }
+    }
+  }
 }
