@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Start IBM Granite 4.2 8B (IQ4_XS) on the GPU with llama.cpp (Vulkan).
+# Tuned for an 8 GB card (RX 5700 XT). Needs llama-cpp + ggml-vulkan and the model file.
+# Serves an OpenAI-compatible API and a web chat UI at http://127.0.0.1:$PORT
+#
+# Override with environment variables, for example:
+#   PORT=9000 CTX=8192 granite-server
+# Any extra arguments go straight to llama-server.
+
+set -euo pipefail
+
+MODEL="${MODEL:-$HOME/models/granite-4.2-8b/granite-4.2-8b-IQ4_XS.gguf}"
+PORT="${PORT:-8080}"
+CTX="${CTX:-16384}"   # lower to 8192 if it runs out of VRAM
+DEVICE="${DEVICE:-Vulkan0}"   # see `llama-server --list-devices`
+
+# Start the watchdog for this PID; `exec` below keeps the PID, so it watches llama-server.
+# It stops the server if the GPU overheats or VRAM/RAM/swap run out. GRANITE_WATCHDOG=0 disables it.
+if [ "${GRANITE_WATCHDOG:-1}" != 0 ]; then
+  granite-watchdog $$ >> "$HOME/models/granite-4.2-8b/watchdog.log" 2>&1 < /dev/null &
+fi
+
+exec llama-server \
+  --model "$MODEL" \
+  --alias granite-4.2-8b \
+  --host 127.0.0.1 --port "$PORT" \
+  --device "$DEVICE" \
+  --n-gpu-layers all \
+  --ctx-size "$CTX" \
+  --parallel 1 \
+  --flash-attn on \
+  --cache-type-k q8_0 --cache-type-v q8_0 \
+  --jinja \
+  "$@"

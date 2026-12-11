@@ -11,6 +11,7 @@ This setup is fairly opinionated, it:
 - adds an ask user tool, which lets the model ask multiple choice questions
 - adds `/undo` for rewinding the conversation to an earlier prompt
 - adds first-class `fd` (file discovery) and `rg` (content search) tools
+- adds a local GPU model, `local/granite-4.2-8b`, whose llama.cpp server starts when the model is selected and stops when it is no longer used (only on machines that have the model; see `SETUP.md`)
 
 ![Pi setup interface](assets/pi-setup.jpeg)
 

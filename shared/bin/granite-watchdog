@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Watchdog for llama-server (Granite). Stops it if the machine looks overloaded.
+# Usage: granite-watchdog <llama-server PID>   (granite-server starts it automatically)
+# Prints STATUS every 5 min, WARN/ALERT/KILLED immediately. Exits when the server exits.
+
+PID="$1"
+# First GPU with dedicated VRAM (amdgpu).
+D=""
+for card in /sys/class/drm/card[0-9]*/device; do
+  [ -r "$card/mem_info_vram_total" ] && { D="$card"; break; }
+done
+if [ -z "$D" ]; then
+  echo "$(date +%T) WATCHDOG: no amdgpu GPU found in /sys/class/drm; not watching pid $PID"
+  exit 0
+fi
+H=$(ls -d $D/hwmon/hwmon* | head -1)
+INTERVAL=2
+NEEDED=3            # consecutive bad samples before acting (~6 s)
+
+SWAP_BASE=$(free -m | awk '/^Swap:/{print $3}')
+GTT_BASE=$(( $(cat $D/mem_info_gtt_used)/1048576 ))
+
+temp() { local f; for f in $H/temp*_label; do [ "$(cat $f)" = "$1" ] && echo $(( $(cat ${f%_label}_input)/1000 )); done; }
+
+stop_server() {
+  echo "$(date +%T) KILLED: stopping llama-server (pid $PID) because: $1"
+  # Marker read by the pi extension so it doesn't restart the server straight away.
+  mkdir -p "$HOME/.cache/granite" && echo "$(date '+%F %T') $1" > "$HOME/.cache/granite/tripped"
+  kill -TERM "$PID" 2>/dev/null
+  for _ in $(seq 10); do kill -0 "$PID" 2>/dev/null || break; sleep 1; done
+  kill -0 "$PID" 2>/dev/null && { kill -KILL "$PID"; echo "$(date +%T) KILLED: needed SIGKILL"; }
+  echo "$(date +%T) STOPPED"
+  exit 0
+}
+
+bad=0; tick=0; gtt_warned=0
+echo "$(date +%T) WATCHDOG started for pid $PID (swap base ${SWAP_BASE}MiB, gtt base ${GTT_BASE}MiB)"
+while kill -0 "$PID" 2>/dev/null; do
+  vram=$(( $(cat $D/mem_info_vram_used)/1048576 ))
+  gtt=$(( $(cat $D/mem_info_gtt_used)/1048576 ))
+  busy=$(cat $D/gpu_busy_percent)
+  edge=$(temp edge); junc=$(temp junction); mem=$(temp mem)
+  read -r avail swap < <(free -m | awk '/^Mem:/{a=$7} /^Swap:/{s=$3} END{print a, s}')
+  load=$(cut -d' ' -f1 /proc/loadavg)
+  watts=$(( $(cat $H/power1_average 2>/dev/null || cat $H/power1_input 2>/dev/null || echo 0)/1000000 ))
+  line="vram=${vram}MiB gtt=${gtt}MiB gpu=${busy}% edge=${edge}C junc=${junc}C mem=${mem}C ${watts}W ramavail=${avail}MiB swap=${swap}MiB load=${load}"
+
+  reason=""
+  [ "${junc:-0}" -ge 100 ] && reason="GPU junction ${junc}C"
+  [ "${edge:-0}" -ge 92 ]  && reason="GPU edge ${edge}C"
+  [ "${mem:-0}" -ge 98 ]   && reason="VRAM temp ${mem}C"
+  [ "$vram" -ge 8100 ]     && reason="VRAM nearly full (${vram}MiB)"
+  [ "$avail" -lt 2048 ]    && reason="system RAM low (${avail}MiB available)"
+  [ $(( swap - SWAP_BASE )) -gt 2048 ] && reason="swap grew $(( swap - SWAP_BASE ))MiB"
+  [ $(( gtt - GTT_BASE )) -gt 4096 ]   && reason="GPU spilling into system RAM (gtt +$(( gtt - GTT_BASE ))MiB)"
+  awk "BEGIN{exit !($load > 24)}" && reason="load average ${load}"
+
+  if [ -n "$reason" ]; then
+    bad=$((bad+1)); echo "$(date +%T) ALERT ($bad/$NEEDED): $reason | $line"
+    [ $bad -ge $NEEDED ] && stop_server "$reason | $line"
+  else
+    [ $bad -gt 0 ] && echo "$(date +%T) RECOVERED | $line"
+    bad=0
+  fi
+  if [ $gtt_warned -eq 0 ] && [ $(( gtt - GTT_BASE )) -gt 1024 ]; then
+    gtt_warned=1; echo "$(date +%T) WARN: GTT grew by $(( gtt - GTT_BASE ))MiB, model may be spilling out of VRAM | $line"
+  fi
+  [ $(( tick % 150 )) -eq 0 ] && echo "$(date +%T) STATUS | $line"
+  tick=$((tick+1)); sleep $INTERVAL
+done
+echo "$(date +%T) SERVER EXITED (pid $PID no longer running)"
