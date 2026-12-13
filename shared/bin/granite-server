@@ -13,6 +13,8 @@ MODEL="${MODEL:-$HOME/models/granite-4.2-8b/granite-4.2-8b-IQ4_XS.gguf}"
 PORT="${PORT:-8080}"
 CTX="${CTX:-16384}"   # lower to 8192 if it runs out of VRAM
 DEVICE="${DEVICE:-Vulkan0}"   # see `llama-server --list-devices`
+# Cap thinking per reply. Unbounded, Granite sometimes reasons for 8k tokens without acting.
+THINK_BUDGET="${THINK_BUDGET:-2048}"   # -1 for unlimited
 
 # Start the watchdog for this PID; `exec` below keeps the PID, so it watches llama-server.
 # It stops the server if the GPU overheats or VRAM/RAM/swap run out. GRANITE_WATCHDOG=0 disables it.
@@ -31,4 +33,6 @@ exec llama-server \
   --flash-attn on \
   --cache-type-k q8_0 --cache-type-v q8_0 \
   --jinja \
+  --reasoning-budget "$THINK_BUDGET" \
+  --reasoning-budget-message "I have thought enough. Now I act on it." \
   "$@"

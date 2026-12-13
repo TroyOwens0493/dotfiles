@@ -4,8 +4,9 @@
 // until the server is healthy. When no pi session uses it any more (model switched away or
 // pi quit), it stops the server again to free the VRAM. A server started by hand is left alone.
 // While Granite is active, the prompt is trimmed to the core coding tools so it fits in 16k.
+// Compaction summaries for Granite are generated with thinking off (see session_before_compact).
 
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -17,11 +18,15 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
-import type {
-  ExtensionAPI,
-  ExtensionContext,
+import type { AssistantMessage } from "@earendil-works/pi-ai";
+import {
+  compact,
+  isBashToolResult,
+  isToolCallEventType,
+  type ExtensionAPI,
+  type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 
 const PROVIDER = "local";
@@ -29,6 +34,7 @@ const MODEL_ID = "granite-4.2-8b";
 const PORT = 8080;
 const SERVER_URL = `http://127.0.0.1:${PORT}`;
 const CONTEXT_WINDOW = 16_384; // must match CTX in granite-server
+const MAX_OUTPUT = 8192;
 
 const STATE_DIR = join(homedir(), ".cache", "granite");
 const USERS_DIR = join(STATE_DIR, "users");
@@ -44,6 +50,69 @@ const TRIP_COOLDOWN_MS = 10 * 60_000;
 const STATUS_KEY = "granite";
 /** Tools declared to Granite; everything else is hidden while it is the active model. */
 const LOCAL_TOOLS = new Set(["read", "bash", "edit", "write", "rg", "fd"]);
+/** Default bash timeouts (seconds) while Granite is active, for calls that set none. */
+const BASH_TIMEOUT_S = 180;
+const SERVER_TIMEOUT_S = 20;
+/** Commands that usually never exit on their own: dev servers, watchers, previews. */
+const LONG_RUNNING =
+  /\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve|preview|watch)\b|\bvite\b(?!\s+build)|\bnext\s+(?:dev|start)\b|\b(?:nodemon|http-server)\b|\b(?:npx|bunx|pnpx)\s+serve\b|\bpython3?\s+-m\s+http\.server\b|\btail\s+-f\b|(?:^|\s)--watch\b|(?:^|\s)-w(?:\s|$)/;
+/**
+ * Each compaction merges the previous summary, so without a limit the summary grows every time
+ * and eats the 16k window. pi appends the file lists itself, so leave them out of the text.
+ */
+const SUMMARY_LIMIT =
+  "Keep the whole summary under 350 words. Describe finished work in one line per item, keep exact paths and open problems, and drop detail that the next steps don't need. Don't list read or modified files; they are added separately.";
+/**
+ * `pkill -f vite` also matches the bash tool's own shell, whose command line contains "vite", so
+ * the command kills itself. Rewrite the pattern to the `[v]ite` form, which can't match itself,
+ * and add -A (ignore ancestors) where pkill supports it, since the same word elsewhere in the
+ * command (`... | grep vite`) still matches the shell.
+ */
+const PKILL_IGNORES_ANCESTORS = (() => {
+  try {
+    return /ignore-ancestors/.test(
+      execFileSync("pkill", ["--help"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }),
+    );
+  } catch {
+    return false;
+  }
+})();
+const SELF_MATCHING_KILL =
+  /\b(pkill|pgrep)((?:\s+-\w+)*?\s+-[a-zA-Z]*f[a-zA-Z]*(?:\s+-\w+)*)\s+(?:"([^"[]+)"|'([^'[]+)'|([^\s"'[;&|]+))/g;
+/** Output that shows a dev server came up. */
+const SERVER_READY = /\bready in\b|Local:\s+https?:|listening on|Server running|started server on/i;
+/** Summary text (without file lists) above this length is condensed in a second pass. */
+const SUMMARY_MAX_CHARS = 3000;
+const CONDENSE_PROMPT =
+  "Rewrite the summary below to under 300 words, keeping its markdown sections. Keep the goal, the user's constraints, exact paths that still matter, the current state, open problems and next steps. Collapse finished work into a few short lines. Output only the rewritten summary.";
+/** Most automatic continuations per user prompt after an empty or misplaced reply. */
+const MAX_NUDGES = 3;
+/** Extra rules for Granite; it otherwise runs servers in the foreground. */
+const LOCAL_GUIDELINES = [
+  "Dev servers and watchers never exit and block the bash tool. Don't start them; verify changes with build, typecheck, lint and test commands. To check that a server starts, use `timeout 15 <command>`.",
+];
+
+/** Undoes JSON escaping in text that has more literal "\n" sequences than real newlines. */
+function unescapeIfDoubleEscaped(text: string): string {
+  if (typeof text !== "string") return text;
+  const literal = text.match(/\\n/g)?.length ?? 0;
+  const real = text.match(/\n/g)?.length ?? 0;
+  if (literal < 3 || literal <= real) return text;
+  // Minified JSON legitimately has more escaped than real newlines.
+  try {
+    JSON.parse(text);
+    return text;
+  } catch {}
+  return unescapeJson(text);
+}
+
+/** Undoes JSON string escaping of newlines, tabs, quotes and backslashes. */
+function unescapeJson(text: string): string {
+  if (typeof text !== "string") return text;
+  return text.replace(/\\([nt"\\])/g, (_m, c: string) =>
+    c === "n" ? "\n" : c === "t" ? "\t" : c,
+  );
+}
 
 type Model = { provider: string; id: string } | undefined;
 const isGranite = (model: Model) =>
@@ -112,17 +181,26 @@ function recentTrip(): string | undefined {
   }
 }
 
-/** Takes the cross-process start lock; a lock older than the startup timeout is stale. */
+/** Takes the cross-process start lock; a lock whose owner died or that is older than the startup timeout is stale. */
 function tryLock(): boolean {
-  try {
+  const take = () => {
     mkdirSync(START_LOCK);
+    writeFileSync(join(START_LOCK, "pid"), String(process.pid));
     return true;
+  };
+  try {
+    return take();
   } catch {
     try {
-      if (Date.now() - statSync(START_LOCK).mtimeMs > STARTUP_TIMEOUT_MS) {
+      // Stale if its owner died mid-start (e.g. pi was killed) or it is older than the timeout.
+      let owner = NaN;
+      try {
+        owner = Number(readFileSync(join(START_LOCK, "pid"), "utf8"));
+      } catch {}
+      const ownerGone = Number.isInteger(owner) && owner > 0 && !isAlive(owner);
+      if (ownerGone || Date.now() - statSync(START_LOCK).mtimeMs > STARTUP_TIMEOUT_MS) {
         rmSync(START_LOCK, { recursive: true, force: true });
-        mkdirSync(START_LOCK);
-        return true;
+        return take();
       }
     } catch {}
     return false;
@@ -194,7 +272,7 @@ export default function localGranite(pi: ExtensionAPI) {
         input: ["text"],
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
         contextWindow: CONTEXT_WINDOW,
-        maxTokens: 8192,
+        maxTokens: MAX_OUTPUT,
         // Same request settings Pi's built-in llama.cpp provider uses.
         compat: {
           supportsStore: false,
@@ -318,11 +396,241 @@ export default function localGranite(pi: ExtensionAPI) {
       LOCAL_TOOLS.has(t),
     );
     options.skills = [];
+    options.promptGuidelines = [...options.promptGuidelines, ...LOCAL_GUIDELINES];
     try {
       await ensureServer(ctx);
     } catch (error) {
       if (ctx.hasUI)
         ctx.ui.notify(`Granite: ${(error as Error).message}`, "error");
+    }
+  });
+
+  // Pi's bash tool has no default timeout, and Granite starts dev servers in the foreground,
+  // which blocks the run forever. Give every call without a timeout one; commands that look
+  // like servers or watchers get a short one. The tool kills the whole process tree on timeout.
+  //
+  // Granite also often switches to JSON-escaped text partway through a long write, so the file
+  // gets a few real lines followed by one line full of literal \n and \" sequences. Real code
+  // never has more literal \n than real newlines, so treat that as double escaping and undo it.
+  pi.on("tool_call", async (event, ctx) => {
+    if (!isGranite(ctx.model)) return;
+    if (isToolCallEventType("bash", event)) {
+      event.input.command = event.input.command.replace(
+        SELF_MATCHING_KILL,
+        (_m, cmd: string, opts: string, dq?: string, sq?: string, bare?: string) => {
+          const pattern = (dq ?? sq ?? bare)!;
+          const ignoreAncestors = PKILL_IGNORES_ANCESTORS ? " -A" : "";
+          return `${cmd}${ignoreAncestors}${opts} '[${pattern[0]}]${pattern.slice(1)}'`;
+        },
+      );
+      if (event.input.timeout !== undefined) return;
+      event.input.timeout = LONG_RUNNING.test(event.input.command)
+        ? SERVER_TIMEOUT_S
+        : BASH_TIMEOUT_S;
+    } else if (isToolCallEventType("write", event)) {
+      if (!event.input.path.endsWith(".json"))
+        event.input.content = unescapeIfDoubleEscaped(event.input.content);
+    } else if (isToolCallEventType("edit", event)) {
+      // Granite also escapes quotes in oldText (`\"` for `"`), so the edit can't find it. When
+      // the unescaped text is in the file and the escaped text isn't, use the unescaped form.
+      let file: string | undefined;
+      try {
+        file = readFileSync(resolve(ctx.cwd, event.input.path), "utf8");
+      } catch {}
+      for (const edit of event.input.edits ?? []) {
+        if (file !== undefined && !file.includes(edit.oldText)) {
+          const oldText = unescapeJson(edit.oldText);
+          if (oldText !== edit.oldText && file.includes(oldText)) {
+            edit.oldText = oldText;
+            edit.newText = unescapeJson(edit.newText);
+            continue;
+          }
+        }
+        edit.newText = unescapeIfDoubleEscaped(edit.newText);
+      }
+    }
+  });
+
+  // Granite reads "Command timed out" on a dev server as a failure and starts it again in a loop.
+  // When a server-like command timed out after printing that it is ready, say so plainly.
+  pi.on("tool_result", async (event, ctx) => {
+    if (!isGranite(ctx.model) || !isBashToolResult(event) || !event.isError) return;
+    const command = (event.input as { command?: unknown }).command;
+    if (typeof command !== "string") return;
+    const text = event.content
+      .map((part) => (part.type === "text" ? part.text : ""))
+      .join("");
+    // `pkill -f vite` also matches the tool's own shell, whose command line contains "vite".
+    if (/\bpkill\s+(?:-\S+\s+)*-f\b/.test(command) && /exited with code 14[34]/.test(text))
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text:
+              `${text}\n\nThe pkill -f pattern also matched this command's own shell, so the ` +
+              "command killed itself. Use a pattern that can't match itself, such as " +
+              "`pkill -f '[v]ite'`, or kill by PID.",
+          },
+        ],
+      };
+    if (!LONG_RUNNING.test(command)) return;
+    if (!/Command timed out/.test(text) || !SERVER_READY.test(text)) return;
+    return {
+      isError: false,
+      content: [
+        {
+          type: "text" as const,
+          text:
+            `${text}\n\nThe server started successfully and was stopped by the harness because ` +
+            "servers never exit. Don't start it again. To verify the app, run its build " +
+            "(for example `npm run build`) and its typecheck or lint commands instead.",
+        },
+      ],
+    };
+  });
+
+  // Two request fixes for the 16k window:
+  // - Pi caps max_tokens at contextWindow - estimated input - 4096, a margin meant for remote
+  //   tokenizers that count higher than Pi does. Here that takes a quarter of the context: at 12k
+  //   input the model gets 1 output token. llama-server counts the real tokens and, with context
+  //   shift off, stops cleanly with finish_reason "length" when the window is full, so ask for the
+  //   model's full output limit and let the server enforce the window.
+  // - Pi replays every earlier step's thinking as reasoning_content, so old reasoning (often more
+  //   than the tool calls themselves, and up to 4k tokens for one step) fills the window until
+  //   compaction. Drop it, as most reasoning models' own chat templates do.
+  pi.on("before_provider_request", (event, ctx) => {
+    if (!isGranite(ctx.model)) return;
+    const payload = event.payload as
+      | { max_tokens?: unknown; messages?: unknown }
+      | undefined;
+    if (!payload || typeof payload !== "object") return;
+    const next: Record<string, unknown> = { ...payload };
+    if (typeof payload.max_tokens === "number" && payload.max_tokens < MAX_OUTPUT)
+      next.max_tokens = MAX_OUTPUT;
+    if (Array.isArray(payload.messages))
+      next.messages = (payload.messages as Record<string, unknown>[]).map(
+        (message) => {
+          if (message?.role !== "assistant" || !("reasoning_content" in message))
+            return message;
+          const { reasoning_content: _dropped, ...rest } = message;
+          return rest;
+        },
+      );
+    return next;
+  });
+
+  // Granite sometimes writes its tool call inside its reasoning, where llama.cpp doesn't parse
+  // it, or ends a step with only reasoning. Pi then sees a reply with no tool call and no text and
+  // ends the run with the task unfinished. Tell it what happened and continue, a few times at most.
+  let nudges = 0;
+  // The last reply as the model sent it. Pi drops a truncated reply from the context before
+  // settling, so the context alone doesn't show why the run stopped.
+  let lastReply: AssistantMessage | undefined;
+  pi.on("message_end", async (event) => {
+    if (event.message.role === "user") nudges = 0;
+    if (event.message.role === "assistant") lastReply = event.message;
+  });
+  pi.on("agent_before_settle", async (event, ctx) => {
+    if (!isGranite(ctx.model) || event.outcome !== "completed") return;
+    if (nudges >= MAX_NUDGES || !lastReply) return;
+    const { stopReason, content: parts } = lastReply;
+    if (stopReason !== "stop" && stopReason !== "length") return;
+    if (parts.some((part) => part.type === "toolCall")) return;
+    const text = parts
+      .map((part) => (part.type === "text" ? part.text : ""))
+      .join("")
+      .trim();
+    const thinking = parts
+      .map((part) => (part.type === "thinking" ? part.thinking : ""))
+      .join("");
+    const callInThinking = /<\/?(?:tool_call|function|parameter)\b/.test(thinking);
+    let note: string;
+    if (stopReason === "length")
+      note =
+        "Your last reply ran out of tokens before it did anything, so it was discarded. Keep your reasoning short and make the next tool call right away. For a large file, write it in smaller parts.";
+    else if (callInThinking)
+      note =
+        "Your last tool call was written inside your reasoning, so it was not run. Make that tool call now as a real tool call.";
+    else if (!text)
+      note =
+        "Your last reply had no answer and no tool call. Continue the task with the next tool call, or give your final answer if the task is complete.";
+    else return;
+    nudges++;
+    return {
+      entries: [
+        ...event.entries,
+        { type: "custom_message", customType: "granite-continue", content: note, display: false },
+      ],
+      continue: true,
+    };
+  });
+
+  // Pi writes compaction summaries at the session's thinking level. Granite then thinks for
+  // 5-7k tokens before the summary, which hits the output cap in a 16k window, so Pi discards
+  // the summary and tries again later with the same result. Use Pi's own summarizer with
+  // thinking off instead. On failure, cancel: the default path would fail the same way.
+  pi.on("session_before_compact", async (event, ctx) => {
+    if (!isGranite(ctx.model)) return;
+    const model = ctx.model!;
+    try {
+      const auth = await ctx.modelRegistry.getApiKeyAndHeaders(model);
+      if (!auth.ok) throw new Error(auth.error);
+      // A null header value means "delete this header"; drop those like Pi does.
+      const headers = auth.headers
+        ? Object.fromEntries(
+            Object.entries(auth.headers).filter(
+              (entry): entry is [string, string] => entry[1] !== null,
+            ),
+          )
+        : undefined;
+      const compaction = await compact(
+        event.preparation,
+        auth.baseUrl ? { ...model, baseUrl: auth.baseUrl } : model,
+        auth.apiKey,
+        headers,
+        [event.customInstructions, SUMMARY_LIMIT].filter(Boolean).join("\n\n"),
+        event.signal,
+        "off",
+        undefined,
+        auth.env,
+      );
+      // Granite ignores the length limit, so condense an oversized summary in a second pass.
+      // pi appends the file lists after the text; keep them out of the rewrite.
+      const listsAt = compaction.summary.search(/\n\n<(?:read|modified)-files>/);
+      const body = listsAt < 0 ? compaction.summary : compaction.summary.slice(0, listsAt);
+      const lists = listsAt < 0 ? "" : compaction.summary.slice(listsAt);
+      if (body.length > SUMMARY_MAX_CHARS) {
+        const condensed = await ctx.modelRegistry
+          .complete(
+            auth.baseUrl ? { ...model, baseUrl: auth.baseUrl } : model,
+            {
+              messages: [
+                {
+                  role: "user",
+                  content: [{ type: "text", text: `${CONDENSE_PROMPT}\n\n<summary>\n${body}\n</summary>` }],
+                  timestamp: Date.now(),
+                },
+              ],
+            },
+            { apiKey: auth.apiKey, headers, maxTokens: 1500, signal: event.signal },
+          )
+          .catch(() => undefined);
+        const text = condensed?.content
+          .map((part) => (part.type === "text" ? part.text : ""))
+          .join("")
+          .trim();
+        if (condensed?.stopReason === "stop" && text && text.length < body.length)
+          compaction.summary = text + lists;
+      }
+      return { compaction };
+    } catch (error) {
+      if (event.signal.aborted) return { cancel: true };
+      if (ctx.hasUI)
+        ctx.ui.notify(
+          `Granite: compaction failed: ${(error as Error).message}`,
+          "error",
+        );
+      return { cancel: true };
     }
   });
 

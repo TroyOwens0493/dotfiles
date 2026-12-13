@@ -1,17 +1,18 @@
 {
   "collapseChangelog": true,
   "quietStartup": true,
-  "lastChangelogVersion": "1.5.2",
+  "lastChangelogVersion": "1.9.1",
   "theme": "github-dark-default",
-  "defaultProvider": "openai-codex",
-  "defaultModel": "gpt-6.1-sol",
+  "defaultProvider": "local",
+  "defaultModel": "granite-4.2-8b",
   "defaultThinkingLevel": "high",
   "compaction": {
     "modelOverrides": {
       "local/granite-4.2-8b": {
-        "reserveTokens": 8192,
+        "reserveTokens": 6144,
         "keepRecentTokens": 2000
       }
     }
-  }
+  },
+  "radiusIntroShown": true
 }
