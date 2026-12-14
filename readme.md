@@ -62,6 +62,7 @@ Edit portable custom skills in [shared/agents/skills](shared/agents/skills):
 - [Estimate work](shared/agents/skills/estimate-work/SKILL.md): estimates in lines of code and churn
 - [Computer use](shared/agents/skills/computer-use/SKILL.md): browser and computer-use rules
 - [Executor](shared/agents/skills/executor/SKILL.md): connected apps through the Executor CLI
+- [Opus handoff](shared/agents/skills/opus-handoff/SKILL.md): a GPT model plans, Opus implements in the same T3 Code thread, and the GPT model writes the final message
 
 Short global rules for all agents are in
 [shared/agents/AGENTS.md](shared/agents/AGENTS.md). Codex and Claude Code link to

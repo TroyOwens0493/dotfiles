@@ -1,0 +1,4 @@
+interface:
+  display_name: "Opus Handoff"
+  short_description: "Switch this thread to Opus to implement the plan"
+  default_prompt: "Use $opus-handoff to have Opus implement what we planned."
