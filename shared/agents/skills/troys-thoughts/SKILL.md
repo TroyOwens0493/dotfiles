@@ -20,7 +20,7 @@ every fix in one PR that targets the branch of the PR Troy is reviewing.
 1. Read the reviewed PR. Record its repo, head branch, head SHA, and base branch.
 2. Fetch the latest head branch. Create a new branch from it named
    `<head-branch>-troys-thoughts`. Work in a separate worktree so Troy's checkout
-   and its local changes stay untouched.
+   and its local changes stay untouched. Create it with the `create-worktree` skill.
 3. Make each fix with the smallest change that solves it. Follow the repo's
    conventions and instructions. Use one commit for each fix so the author can
    take or drop fixes one at a time.
