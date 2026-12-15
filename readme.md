@@ -59,7 +59,6 @@ Edit portable custom skills in [shared/agents/skills](shared/agents/skills):
 - [PR checklist](shared/agents/skills/pr-checklist/SKILL.md)
 - [Code review](shared/agents/skills/code-review/SKILL.md)
 - [Write as Troy](shared/agents/skills/write-as-troy/SKILL.md): messages on Troy's behalf
-- [Estimate work](shared/agents/skills/estimate-work/SKILL.md): estimates in lines of code and churn
 - [Computer use](shared/agents/skills/computer-use/SKILL.md): browser and computer-use rules
 - [Executor](shared/agents/skills/executor/SKILL.md): connected apps through the Executor CLI
 - [Opus handoff](shared/agents/skills/opus-handoff/SKILL.md): a GPT model plans, Opus implements in the same T3 Code thread, and the GPT model writes the final message
