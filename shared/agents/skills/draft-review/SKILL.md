@@ -8,7 +8,7 @@ description: Use when Troy asks you to leave review comments on a pull request o
 ## Write the comments
 
 - Write one comment for each finding Troy has agreed to fix. Attach it to the relevant line or file in the current PR diff.
-- Match Troy's voice. Look at his prior review comments to the PR author when available. Keep each comment direct and concise.
+- Write each comment in Troy's voice; use the `write-as-troy` skill.
 - State the problem and propose a fix. Omit how you tested the code or found the issue.
 
 ## Save the review as a draft

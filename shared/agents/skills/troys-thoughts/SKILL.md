@@ -21,9 +21,8 @@ every fix in one PR that targets the branch of the PR Troy is reviewing.
 2. Fetch the latest head branch. Create a new branch from it named
    `<head-branch>-troys-thoughts`. Work in a separate worktree so Troy's checkout
    and its local changes stay untouched. Create it with the `create-worktree` skill.
-3. Make each fix with the smallest change that solves it. Follow the repo's
-   conventions and instructions. Use one commit for each fix so the author can
-   take or drop fixes one at a time.
+3. Make each fix. Follow the repo's conventions and instructions. Use one
+   commit for each fix so the author can take or drop fixes one at a time.
 4. Have a sol agent test the changes in the browser.
 5. Run the checks the repo's CI runs, such as typecheck, lint, and tests. Add or
    update tests when a fix changes behavior and the repo has a test setup. If a
@@ -36,8 +35,7 @@ every fix in one PR that targets the branch of the PR Troy is reviewing.
    write to, report the blocker and ask him what to do.
 2. Open a draft PR with the reviewed PR's head branch as its base. Never target
    the default branch.
-3. Write the description in Troy's voice; use the `write-as-troy` skill. Keep it
-   direct and concise:
+3. Write the description in Troy's voice; use the `write-as-troy` skill. Include:
    - One line that links the reviewed PR and says this PR holds Troy's fixes for it.
    - A numbered list with one item for each fix. State the problem and the fix,
      and name the main file. Omit how you found the issue.

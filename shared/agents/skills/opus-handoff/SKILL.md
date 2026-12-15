@@ -92,16 +92,13 @@ Do no implementation yourself.
 ## 2. Implement (Opus)
 
 1. **Check the plan.** Read the handoff summary and the code it touches.
-   If the code shows part of the plan is wrong, stop and ask the user with
-   the question tool instead of building around it.
 2. **Do the work** for the mode in the queued message:
    - `full send`: follow the `full-send` skill through the merge.
    - `full stop`: follow the `full-stop` skill to a PR ready to merge.
    - `plain`: implement and prove the change. Don't push or open a PR.
-3. **Write the final message** for the user. Lead with the result. Include
-   what changed (files and behavior), the PR link and merge commit if any,
-   your proof, review findings fixed and declined, each decision you made
-   for the user, and what is left or risky.
+3. **Write the final message** for the user. Besides what `AGENTS.md` asks
+   for, include what changed (files and behavior), the PR link and merge
+   commit if any, and review findings fixed and declined.
 
 Don't switch the thread back to the GPT model. The user switches models
 themselves if they want to.

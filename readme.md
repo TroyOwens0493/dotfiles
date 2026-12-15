@@ -58,7 +58,7 @@ Edit portable custom skills in [shared/agents/skills](shared/agents/skills):
 
 - [PR checklist](shared/agents/skills/pr-checklist/SKILL.md)
 - [Code review](shared/agents/skills/code-review/SKILL.md)
-- [Write as Troy](shared/agents/skills/write-as-troy/SKILL.md): messages on Troy's behalf
+- [Write as Troy](shared/agents/skills/write-as-troy/SKILL.md): Troy's voice for anything written on his behalf
 - [Computer use](shared/agents/skills/computer-use/SKILL.md): browser and computer-use rules
 - [Executor](shared/agents/skills/executor/SKILL.md): connected apps through the Executor CLI
 - [Create worktree](shared/agents/skills/create-worktree/SKILL.md): name worktrees with the Linear ticket number and PR number

@@ -43,9 +43,8 @@ one appears.
 
 ## Steps
 
-1. **Finish the change.** Complete the goal from the user's request with the
-   smallest change that works. Fix the case that happened, not every case
-   that could. If you are on the default branch, create a branch first.
+1. **Finish the change.** Complete the goal from the user's request. If you
+   are on the default branch, create a branch first.
 2. **Prove it.** Get proof for every change you made. See "Proof".
 3. **Get feedback.** Use the `sol-loop` skill to verify changes.
 
@@ -129,11 +128,8 @@ methods you used and why in your final message.
 
 ## Asking the user
 
-A question in a normal message goes unseen, and the thread looks done. To ask
-the user something, use the harness's question tool so the thread shows that
-it is waiting: `AskUserQuestion` in Claude Code, `request_user_input` in Codex,
-or the question tool your harness has. Put all the context in the question:
-the PR link, what blocks you, and the options with your recommendation first.
+Ask the way `AGENTS.md` says. A question in a normal message goes unseen
+here, and the thread looks done. Include the PR link and what blocks you.
 
 Ask only when you cannot continue alone:
 
@@ -144,9 +140,6 @@ Ask only when you cannot continue alone:
   branch.
 - The goal is ambiguous in a way that changes the result.
 - Another PR makes this one obsolete.
-
-Decide everything else yourself with sensible defaults, and list those decisions
-in the report.
 
 If no question tool is available, or the tool returns no answer, take the safe
 path: leave the PR open and unmerged, and start your final message with the
